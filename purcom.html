@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SpeakUp Portal — Web App</title>
+  <style>
+    :root{--bg1:#f9cfe0;--bg2:#89b987;--card:#fff;--accent:#ff6fa3}
+    *{box-sizing:border-box;font-family:Inter,system-ui,Segoe UI,Arial}
+    body{min-height:100vh;margin:0;background:linear-gradient(180deg,var(--bg1),#f3dbe6 20%,#eaf1e7 60%,var(--bg2));display:flex;align-items:center;justify-content:center;padding:24px}
+    .app{width:420px;max-width:94vw}
+    header{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+    .logo{width:48px;height:48px;border-radius:10px;background:rgba(255,255,255,0.6);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--accent)}
+    h1{font-size:20px;margin:0}
+
+    .card{background:linear-gradient(180deg,rgba(255,255,255,0.95),#f7f7f7);padding:18px;border-radius:16px;box-shadow:0 8px 18px rgba(0,0,0,0.08)}
+    label{display:block;font-weight:600;margin-top:10px;font-size:13px}
+    select,input[type=text],textarea{width:100%;padding:10px;border-radius:8px;border:1px solid #e6e6e6;margin-top:6px;font-size:14px}
+    textarea{min-height:100px;resize:vertical}
+    .controls{display:flex;gap:8px;align-items:center;margin-top:12px}
+    .btn{background:var(--accent);color:white;padding:10px 14px;border:none;border-radius:10px;cursor:pointer;font-weight:600}
+    .ghost{background:transparent;border:1px solid rgba(0,0,0,0.08);color:#333}
+    .muted{font-size:12px;color:#555;margin-top:8px}
+    .small{font-size:12px;color:#444}
+
+    .admin-link{display:flex;justify-content:center;margin-top:12px}
+    .status-pill{display:inline-block;padding:6px 10px;border-radius:999px;font-weight:700;font-size:12px}
+
+    /* admin panel */
+    .admin{margin-top:16px}
+    .complaint{border-radius:10px;padding:12px;margin-bottom:10px;background:white;border:1px solid #eee}
+    .row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+    .meta{font-size:12px;color:#666}
+    .export{margin-left:auto}
+
+    footer{margin-top:12px;font-size:12px;color:#333}
+    @media(max-width:420px){.app{width:100%}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="logo">SP</div>
+      <div>
+        <h1>SpeakUp Portal</h1>
+        <div class="small">Employees → Submit confidential reports to HR</div>
+      </div>
+    </header>
+
+    <div class="card" id="submitCard">
+      <label for="category">Category</label>
+      <select id="category">
+        <option>Harassment</option>
+        <option>Unsafe Condition</option>
+        <option>Misconduct</option>
+        <option>Technical Issue</option>
+        <option>Others</option>
+      </select>
+
+      <label for="severity">How serious is this issue?</label>
+      <select id="severity">
+        <option value="1">Minor – Low impact, isolated incident</option>
+        <option value="2">Moderate – Affects work or well-being</option>
+        <option value="3">Severe – Serious
+
+      <label for="desc">Description of complaint</label>
+      <textarea id="desc" placeholder="Describe what happened, when, where, and who was involved (if known)."></textarea>
+
+      <label for="proposed">Proposed changes / suggested action</label>
+      <textarea id="proposed" placeholder="What would you like HR to do? (investigate, mediate, counselling, policy change)"></textarea>
+
+      <div class="controls">
+        <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="anon"> Submit anonymously</label>
+        <button class="btn" id="submitBtn">Submit Report</button>
+        <button class="ghost" id="clearBtn">Clear</button>
+      </div>
+      <div class="muted">By submitting you agree this report will be recorded and reviewed by HR. Sensitive info is kept confidential.</div>
+    </div>
+
+    <div class="admin" id="adminArea">
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+        <input id="adminPass" type="text" placeholder="Enter admin passcode to view HR panel" style="flex:1;padding:8px;border-radius:8px;border:1px solid #e6e6e6">
+        <button class="btn" id="adminBtn">Unlock</button>
+      </div>
+      <div id="adminPanel" style="display:none">
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+          <div class="small">HR Panel</div>
+          <select id="filterStatus" style="margin-left:auto">
+            <option value="all">All statuses</option>
+            <option value="submitted">Submitted</option>
+            <option value="reviewed">Reviewed</option>
+            <option value="resolved">Resolved</option>
+          </select>
+          <button class="ghost export" id="exportBtn">Export CSV</button>
+        </div>
+        <div id="list"></div>
+      </div>
+    </div>
+
+    <footer>Built for Employees + HR • Local demo — data stored in your browser. Use the export button to save reports.</footer>
+  </div>
+
+  <script>
+    // Simple client-only app — stores reports in localStorage under 'speakup_reports'.
+    const submitBtn = document.getElementById('submitBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const desc = document.getElementById('desc');
+    const proposed = document.getElementById('proposed');
+    const category = document.getElementById('category');
+    const severity = document.getElementById('severity');
+    const anon = document.getElementById('anon');
+
+    function loadReports(){
+      try{ return JSON.parse(localStorage.getItem('speakup_reports')||'[]') }catch(e){return[]}
+    }
+    function saveReports(a){ localStorage.setItem('speakup_reports', JSON.stringify(a)); }
+
+    submitBtn.addEventListener('click', ()=>{
+      const d = desc.value.trim();
+      if(!d){ alert('Please enter a description of the complaint.'); desc.focus(); return }
+      const report = {
+        id: 'r_'+Date.now(),
+        category: category.value,
+        severity: severity.value,
+        description: d,
+        proposed: proposed.value.trim(),
+        anonymous: !!anon.checked,
+        status: 'submitted',
+        createdAt: new Date().toISOString()
+      };
+      const arr = loadReports(); arr.unshift(report); saveReports(arr);
+      alert('Report submitted — HR will review it.');
+      desc.value=''; proposed.value=''; anon.checked=false;
+    });
+
+    clearBtn.addEventListener('click', ()=>{ if(confirm('Clear all form fields?')){desc.value='';proposed.value='';anon.checked=false} });
+
+    // Admin
+    const adminBtn = document.getElementById('adminBtn');
+    const adminPass = document.getElementById('adminPass');
+    const adminPanel = document.getElementById('adminPanel');
+    const list = document.getElementById('list');
+    const exportBtn = document.getElementById('exportBtn');
+    const filterStatus = document.getElementById('filterStatus');
+
+    function renderList(){
+      const reports = loadReports();
+      const f = filterStatus.value;
+      const filtered = reports.filter(r=> f==='all' ? true : r.status===f);
+      list.innerHTML = filtered.map(r=>{
+        return `\n        <div class="complaint" data-id="${r.id}">\n          <div class="row">\n            <div><strong>${r.category}</strong> · ${r.severity}</div>\n            <div><span class="status-pill">${r.status.toUpperCase()}</span></div>\n          </div>\n          <div style="margin-top:8px">${r.anonymous?'<em>Submitted anonymously</em>':'<span class=\"meta\">Named report</span>'}</div>\n          <div style="margin-top:8px">${escapeHtml(r.description)}</div>\n          <div style="margin-top:8px;font-size:13px;color:#333"><strong>Suggested action:</strong> ${escapeHtml(r.proposed||'—')}</div>\n          <div style="display:flex;gap:8px;margin-top:10px;align-items:center">\n            <select data-action="status">\n              <option value="submitted" ${r.status==='submitted'? 'selected':''}>Submitted</option>\n              <option value="reviewed" ${r.status==='reviewed'? 'selected':''}>Reviewed</option>\n              <option value="resolved" ${r.status==='resolved'? 'selected':''}>Resolved</option>\n            </select>\n            <button data-action="delete" class="ghost">Delete</button>\n          </div>\n        </div>`
+      }).join('\n') || '<div class="muted">No reports found.</div>';
+
+      // attach listeners
+      document.querySelectorAll('[data-action]').forEach(el=>{
+        el.onchange = el.onclick = (ev)=>{
+          const block = ev.target.closest('.complaint');
+          if(!block) return; const id = block.dataset.id; const reports = loadReports(); const idx = reports.findIndex(x=>x.id===id); if(idx<0) return;
+          if(ev.target.getAttribute('data-action')==='status'){
+            reports[idx].status = ev.target.value; saveReports(reports); renderList();
+          }
+          if(ev.target.getAttribute('data-action')==='delete'){
+            if(confirm('Delete this report?')){ reports.splice(idx,1); saveReports(reports); renderList(); }
+          }
+        }
+      })
+    }
+
+    function escapeHtml(s){ return (s+'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;').replace(/\'/g,'&#39;') }
+
+    adminBtn.addEventListener('click', ()=>{
+      const pass = adminPass.value.trim();
+      // Simple demo passcode. Change or remove for production.
+      if(pass==='hrportal'){ adminPanel.style.display='block'; renderList(); adminPass.value=''; }
+      else alert('Incorrect passcode. For demo use: hrportal');
+    });
+
+    filterStatus.addEventListener('change', renderList);
+
+    exportBtn.addEventListener('click', ()=>{
+      const reports = loadReports();
+      if(!reports.length){ alert('No reports to export'); return }
+      const rows = [ ['id','category','severity','description','proposed','anonymous','status','createdAt'] ];
+      reports.forEach(r=> rows.push([r.id,r.category,r.severity,r.description.replace(/\n/g,' '),r.proposed.replace(/\n/g,' '),r.anonymous,r.status,r.createdAt]));
+      const csv = rows.map(r=> r.map(cell=> '"'+String(cell).replace(/"/g,'""')+'"').join(',')).join('\n');
+      const blob = new Blob([csv],{type:'text/csv'});
+      const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download='speakup_reports.csv'; a.click(); URL.revokeObjectURL(url);
+    });
+
+    // simple initializer: create demo if none
+    if(!localStorage.getItem('speakup_reports')){
+      saveReports([]);
+    }
+  </script>
+</body>
+</html>
